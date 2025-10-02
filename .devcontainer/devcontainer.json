@@ -2,12 +2,15 @@
   "name": "LogiStock Solutions - Full Stack",
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
-  "workspaceFolder": "/workspace",
+  "workspaceFolder": "/workspaces",
   "shutdownAction": "stopCompose",
   
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "18"
+    },
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17"
     },
     "ghcr.io/devcontainers/features/git:1": {}
   },
@@ -21,22 +24,25 @@
         "ms-vscode.vscode-json",
         "mongodb.mongodb-vscode",
         "ms-vscode.vscode-eslint",
-        "esbenp.prettier-vscode"
+        "esbenp.prettier-vscode",
+        "vscjava.vscode-java-pack",
+        "vmware.vscode-spring-boot"
       ],
       "settings": {
-        "terminal.integrated.defaultProfile.linux": "bash"
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "java.jdt.ls.java.home": "/usr/lib/jvm/msopenjdk-current"
       }
     }
   },
   
-  "forwardPorts": [4200, 3000, 27017],
+  "forwardPorts": [4200, 8080, 27017],
   "portsAttributes": {
     "4200": {
-      "label": "Angular App",
+      "label": "Angular Frontend",
       "onAutoForward": "notify"
     },
-    "3000": {
-      "label": "Node.js API",
+    "8080": {
+      "label": "Spring Boot Backend",
       "onAutoForward": "notify"
     },
     "27017": {
@@ -45,6 +51,6 @@
     }
   },
   
-  "postCreateCommand": "npm install && cd backend && npm install",
-  "remoteUser": "node"
+  "postCreateCommand": "npm install",
+  "remoteUser": "vscode"
 }
