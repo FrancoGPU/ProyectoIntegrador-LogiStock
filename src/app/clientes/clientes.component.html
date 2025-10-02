@@ -1,12 +1,15 @@
 <div class="page-header clientes">
   <div class="page-header-content">
     <div>
-      <h1 class="page-title">Gestión de Clientes</h1>
-      <p class="page-subtitle">Administración integral de la cartera de clientes</p>
+      <h1 class="page-title">Gestión de Clientes 🎭</h1>
+      <p class="page-subtitle">Administración integral de la cartera de clientes (Mock Data)</p>
     </div>
     <div class="page-actions">
-      <button class="btn-primary" (click)="toggleFormulario()">
+      <button class="btn-primary" (click)="toggleFormulario()" [disabled]="cargando">
         {{ mostrarFormulario ? 'Cancelar' : 'Nuevo Cliente' }}
+      </button>
+      <button class="btn-secondary" (click)="recargarDatos()" [disabled]="cargando">
+        🔄 Recargar
       </button>
     </div>
   </div>
@@ -14,18 +17,27 @@
 
 <div class="clientes-container">
 
+  <!-- Indicador de carga y errores -->
+  <div *ngIf="cargando" class="loading-indicator">
+    <p>⏳ Cargando datos...</p>
+  </div>
+
+  <div *ngIf="error" class="error-message">
+    <p>❌ {{ error }}</p>
+  </div>
+
   <!-- Formulario para agregar/editar cliente -->
   <div class="formulario-container" *ngIf="mostrarFormulario">
     <h3>{{ clienteEditando ? 'Editar Cliente' : 'Nuevo Cliente' }}</h3>
     <form (ngSubmit)="guardarCliente()" #clienteForm="ngForm">
       <div class="form-row">
         <div class="form-group">
-          <label for="nombre">Nombre:</label>
+          <label for="nombre">Nombre completo:</label>
           <input type="text" id="nombre" [(ngModel)]="clienteTemp.nombre" name="nombre" required>
         </div>
         <div class="form-group">
-          <label for="empresa">Empresa:</label>
-          <input type="text" id="empresa" [(ngModel)]="clienteTemp.empresa" name="empresa" required>
+          <label for="ciudad">Ciudad:</label>
+          <input type="text" id="ciudad" [(ngModel)]="clienteTemp.ciudad" name="ciudad" required>
         </div>
       </div>
       <div class="form-row">
@@ -44,16 +56,25 @@
           <input type="text" id="direccion" [(ngModel)]="clienteTemp.direccion" name="direccion" required>
         </div>
         <div class="form-group">
-          <label for="categoria">Categoría:</label>
-          <select id="categoria" [(ngModel)]="clienteTemp.categoria" name="categoria" required>
-            <option value="Premium">Premium</option>
-            <option value="Corporativo">Corporativo</option>
-            <option value="Regular">Regular</option>
+          <label for="tipoCliente">Tipo de Cliente:</label>
+          <select id="tipoCliente" [(ngModel)]="clienteTemp.tipoCliente" name="tipoCliente" required>
+            <option value="VIP">VIP 👑</option>
+            <option value="Premium">Premium ⭐</option>
+            <option value="Estándar">Estándar 👤</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="estado">Estado:</label>
+          <select id="estado" [(ngModel)]="clienteTemp.estado" name="estado" required>
+            <option value="Activo">Activo ✅</option>
+            <option value="Inactivo">Inactivo ❌</option>
           </select>
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn-primary" [disabled]="!clienteForm.form.valid">
+        <button type="submit" class="btn-primary" [disabled]="!clienteForm.form.valid || cargando">
           {{ clienteEditando ? 'Actualizar' : 'Guardar' }}
         </button>
         <button type="button" class="btn-secondary" (click)="cancelarEdicion()">Cancelar</button>
@@ -65,54 +86,100 @@
   <div class="stats-container">
     <div class="stat-card">
       <h3>Total Clientes</h3>
-      <p class="stat-number">{{ clientes.length }}</p>
+      <p class="stat-number">{{ estadisticas.total }}</p>
+      <span class="stat-icon">👥</span>
+    </div>
+    <div class="stat-card">
+      <h3>Clientes Activos</h3>
+      <p class="stat-number">{{ estadisticas.activos }}</p>
+      <span class="stat-icon">✅</span>
+    </div>
+    <div class="stat-card">
+      <h3>Clientes VIP</h3>
+      <p class="stat-number">{{ estadisticas.vip }}</p>
+      <span class="stat-icon">👑</span>
     </div>
     <div class="stat-card">
       <h3>Clientes Premium</h3>
-      <p class="stat-number">{{ contarPorCategoria('Premium') }}</p>
-    </div>
-    <div class="stat-card">
-      <h3>Clientes Corporativos</h3>
-      <p class="stat-number">{{ contarPorCategoria('Corporativo') }}</p>
-    </div>
-    <div class="stat-card">
-      <h3>Clientes Regulares</h3>
-      <p class="stat-number">{{ contarPorCategoria('Regular') }}</p>
+      <p class="stat-number">{{ estadisticas.premium }}</p>
+      <span class="stat-icon">⭐</span>
     </div>
   </div>
 
   <!-- Tabla de clientes -->
   <div class="tabla-container">
-    <table class="clientes-table">
+    <table class="clientes-table" *ngIf="clientes.length > 0">
       <thead>
         <tr>
-          <th>ID</th>
-          <th>Nombre</th>
-          <th>Empresa</th>
-          <th>Email</th>
-          <th>Teléfono</th>
-          <th>Categoría</th>
+          <th>Cliente</th>
+          <th>Contacto</th>
+          <th>Ubicación</th>
+          <th>Tipo</th>
+          <th>Ventas/Pedidos</th>
+          <th>Última Compra</th>
+          <th>Estado</th>
           <th>Acciones</th>
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let cliente of clientes">
-          <td>{{ cliente.id }}</td>
-          <td>{{ cliente.nombre }}</td>
-          <td>{{ cliente.empresa }}</td>
-          <td>{{ cliente.email }}</td>
+        <tr *ngFor="let cliente of clientes; trackBy: trackByClienteId">
+          <td>
+            <div class="cliente-info">
+              <strong>{{ cliente.nombre }}</strong>
+              <small>{{ cliente.email }}</small>
+            </div>
+          </td>
           <td>{{ cliente.telefono }}</td>
           <td>
-            <span class="categoria-badge" [ngClass]="'categoria-' + cliente.categoria.toLowerCase()">
-              {{ cliente.categoria }}
+            <div class="ubicacion-info">
+              <span>{{ cliente.direccion }}</span>
+              <small>{{ cliente.ciudad }}</small>
+            </div>
+          </td>
+          <td>
+            <span class="tipo-badge" 
+                  [style.background-color]="obtenerColorTipo(cliente.tipoCliente)"
+                  [title]="cliente.tipoCliente">
+              {{ obtenerIconoTipo(cliente.tipoCliente) }} {{ cliente.tipoCliente }}
+            </span>
+          </td>
+          <td>
+            <div class="ventas-info">
+              <strong>{{ formatearVentas(cliente.ventasAnuales) }}</strong>
+              <small>{{ cliente.pedidosTotal }} pedidos</small>
+            </div>
+          </td>
+          <td>
+            <span *ngIf="cliente.ultimaCompra" 
+                  [class.fecha-reciente]="esFechaReciente(cliente.ultimaCompra)">
+              {{ formatearFecha(cliente.ultimaCompra) }}
+            </span>
+            <span *ngIf="!cliente.ultimaCompra" class="sin-compras">Sin compras</span>
+          </td>
+          <td>
+            <span class="estado-badge" 
+                  [ngClass]="{'estado-activo': cliente.estado === 'Activo', 'estado-inactivo': cliente.estado === 'Inactivo'}">
+              {{ cliente.estado === 'Activo' ? '✅' : '❌' }} {{ cliente.estado }}
             </span>
           </td>
           <td class="acciones">
-            <button class="btn-edit" (click)="editarCliente(cliente)">Editar</button>
-            <button class="btn-delete" (click)="eliminarCliente(cliente.id)">Eliminar</button>
+            <button class="btn-edit" (click)="editarCliente(cliente)" [disabled]="cargando">
+              ✏️ Editar
+            </button>
+            <button class="btn-delete" (click)="eliminarCliente(cliente)" [disabled]="cargando">
+              🗑️ Eliminar
+            </button>
           </td>
         </tr>
       </tbody>
     </table>
+
+    <!-- Mensaje cuando no hay clientes -->
+    <div *ngIf="clientes.length === 0 && !cargando" class="empty-state">
+      <p>📭 No hay clientes registrados</p>
+      <button class="btn-primary" (click)="toggleFormulario()">
+        Agregar primer cliente
+      </button>
+    </div>
   </div>
 </div>

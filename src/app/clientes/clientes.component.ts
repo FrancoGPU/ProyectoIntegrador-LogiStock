@@ -1,16 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-
-interface Cliente {
-  id: number;
-  nombre: string;
-  empresa: string;
-  email: string;
-  telefono: string;
-  direccion: string;
-  categoria: 'Premium' | 'Corporativo' | 'Regular';
-}
+import { ClientesAdapterService, ClienteUnificado } from '../services/clientes-adapter.service';
 
 @Component({
   selector: 'app-clientes',
@@ -19,58 +10,74 @@ interface Cliente {
   templateUrl: './clientes.component.html',
   styleUrl: './clientes.component.css'
 })
-export class ClientesComponent {
+export class ClientesComponent implements OnInit {
+  // Estado del componente
   mostrarFormulario = false;
-  clienteEditando: Cliente | null = null;
+  clienteEditando: ClienteUnificado | null = null;
+  cargando = false;
+  error = '';
   
-  clienteTemp: Cliente = {
-    id: 0,
+  // Cliente temporal para el formulario
+  clienteTemp: Partial<ClienteUnificado> = {
     nombre: '',
-    empresa: '',
     email: '',
     telefono: '',
     direccion: '',
-    categoria: 'Regular'
+    ciudad: '',
+    tipoCliente: 'Estándar',
+    estado: 'Activo'
   };
 
-  clientes: Cliente[] = [
-    {
-      id: 1,
-      nombre: 'Juan Pérez',
-      empresa: 'Corporación ABC',
-      email: 'juan@abc.com',
-      telefono: '987654321',
-      direccion: 'Av. Principal 123',
-      categoria: 'Premium'
-    },
-    {
-      id: 2,
-      nombre: 'María García',
-      empresa: 'Industrias XYZ',
-      email: 'maria@xyz.com',
-      telefono: '987654322',
-      direccion: 'Jr. Comercio 456',
-      categoria: 'Corporativo'
-    },
-    {
-      id: 3,
-      nombre: 'Carlos López',
-      empresa: 'Distribuidora 123',
-      email: 'carlos@dist123.com',
-      telefono: '987654323',
-      direccion: 'Av. Industrial 789',
-      categoria: 'Regular'
-    },
-    {
-      id: 4,
-      nombre: 'Ana Rodríguez',
-      empresa: 'Comercial Sur',
-      email: 'ana@sur.com',
-      telefono: '987654324',
-      direccion: 'Calle Lima 321',
-      categoria: 'Premium'
-    }
-  ];
+  // Datos
+  clientes: ClienteUnificado[] = [];
+  estadisticas = {
+    total: 0,
+    activos: 0,
+    vip: 0,
+    premium: 0,
+    estandar: 0
+  };
+
+  constructor(private clientesService: ClientesAdapterService) {}
+
+  ngOnInit() {
+    this.cargarClientes();
+    this.cargarEstadisticas();
+  }
+
+  // === MÉTODOS DE CARGA ===
+
+  cargarClientes() {
+    this.cargando = true;
+    this.error = '';
+    
+    this.clientesService.getClientes().subscribe({
+      next: (clientes) => {
+        this.clientes = clientes;
+        this.cargando = false;
+        console.log('✅ Clientes cargados desde mock:', clientes);
+      },
+      error: (error) => {
+        this.error = 'Error al cargar clientes: ' + error.message;
+        this.cargando = false;
+        console.error('❌ Error cargando clientes:', error);
+      }
+    });
+  }
+
+  cargarEstadisticas() {
+    this.clientesService.getEstadisticas().subscribe({
+      next: (stats) => {
+        this.estadisticas = stats;
+        console.log('📊 Estadísticas cargadas:', stats);
+      },
+      error: (error) => {
+        console.error('❌ Error cargando estadísticas:', error);
+      }
+    });
+  }
+
+  // === MÉTODOS DEL FORMULARIO ===
 
   toggleFormulario() {
     this.mostrarFormulario = !this.mostrarFormulario;
@@ -80,48 +87,167 @@ export class ClientesComponent {
   }
 
   guardarCliente() {
+    if (!this.validarCliente()) {
+      return;
+    }
+
+    this.cargando = true;
+
     if (this.clienteEditando) {
       // Actualizar cliente existente
-      const index = this.clientes.findIndex(c => c.id === this.clienteEditando!.id);
-      if (index !== -1) {
-        this.clientes[index] = { ...this.clienteTemp };
-      }
+      this.clientesService.updateCliente(this.clienteEditando.id, this.clienteTemp).subscribe({
+        next: (clienteActualizado) => {
+          const index = this.clientes.findIndex(c => c.id === this.clienteEditando!.id);
+          if (index !== -1) {
+            this.clientes[index] = clienteActualizado;
+          }
+          this.completarGuardado();
+          console.log('✅ Cliente actualizado:', clienteActualizado);
+        },
+        error: (error) => {
+          this.error = 'Error al actualizar cliente: ' + error.message;
+          this.cargando = false;
+        }
+      });
     } else {
-      // Agregar nuevo cliente
-      const nuevoId = Math.max(...this.clientes.map(c => c.id)) + 1;
-      this.clientes.push({ ...this.clienteTemp, id: nuevoId });
+      // Crear nuevo cliente
+      this.clientesService.createCliente(this.clienteTemp).subscribe({
+        next: (nuevoCliente) => {
+          this.clientes.unshift(nuevoCliente); // Agregar al inicio
+          this.completarGuardado();
+          this.cargarEstadisticas(); // Actualizar estadísticas
+          console.log('✅ Cliente creado:', nuevoCliente);
+        },
+        error: (error) => {
+          this.error = 'Error al crear cliente: ' + error.message;
+          this.cargando = false;
+        }
+      });
     }
-    
-    this.cancelarEdicion();
-    this.mostrarFormulario = false;
   }
 
-  editarCliente(cliente: Cliente) {
+  editarCliente(cliente: ClienteUnificado) {
     this.clienteEditando = cliente;
     this.clienteTemp = { ...cliente };
     this.mostrarFormulario = true;
   }
 
-  eliminarCliente(id: number) {
-    if (confirm('¿Está seguro de eliminar este cliente?')) {
-      this.clientes = this.clientes.filter(c => c.id !== id);
+  eliminarCliente(cliente: ClienteUnificado) {
+    if (confirm(`¿Está seguro de eliminar al cliente "${cliente.nombre}"?`)) {
+      this.cargando = true;
+      
+      this.clientesService.deleteCliente(cliente.id).subscribe({
+        next: (response) => {
+          this.clientes = this.clientes.filter(c => c.id !== cliente.id);
+          this.cargarEstadisticas(); // Actualizar estadísticas
+          this.cargando = false;
+          console.log('✅ Cliente eliminado:', response.message);
+        },
+        error: (error) => {
+          this.error = 'Error al eliminar cliente: ' + error.message;
+          this.cargando = false;
+        }
+      });
     }
   }
 
   cancelarEdicion() {
     this.clienteEditando = null;
     this.clienteTemp = {
-      id: 0,
       nombre: '',
-      empresa: '',
       email: '',
       telefono: '',
       direccion: '',
-      categoria: 'Regular'
+      ciudad: '',
+      tipoCliente: 'Estándar',
+      estado: 'Activo'
     };
+    this.error = '';
   }
 
-  contarPorCategoria(categoria: 'Premium' | 'Corporativo' | 'Regular'): number {
-    return this.clientes.filter(c => c.categoria === categoria).length;
+  // === MÉTODOS AUXILIARES ===
+
+  private validarCliente(): boolean {
+    if (!this.clienteTemp.nombre?.trim()) {
+      this.error = 'El nombre es requerido';
+      return false;
+    }
+    if (!this.clienteTemp.email?.trim()) {
+      this.error = 'El email es requerido';
+      return false;
+    }
+    if (!this.clienteTemp.telefono?.trim()) {
+      this.error = 'El teléfono es requerido';
+      return false;
+    }
+    if (!this.clienteTemp.direccion?.trim()) {
+      this.error = 'La dirección es requerida';
+      return false;
+    }
+    if (!this.clienteTemp.ciudad?.trim()) {
+      this.error = 'La ciudad es requerida';
+      return false;
+    }
+
+    // Validar formato de email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(this.clienteTemp.email)) {
+      this.error = 'El formato del email no es válido';
+      return false;
+    }
+
+    this.error = '';
+    return true;
+  }
+
+  private completarGuardado() {
+    this.cancelarEdicion();
+    this.mostrarFormulario = false;
+    this.cargando = false;
+  }
+
+  // === MÉTODOS DE UTILIDAD ===
+
+  obtenerColorTipo(tipo: string): string {
+    return this.clientesService.obtenerColorTipo(tipo);
+  }
+
+  obtenerIconoTipo(tipo: string): string {
+    return this.clientesService.obtenerIconoTipo(tipo);
+  }
+
+  contarPorCategoria(categoria: 'VIP' | 'Premium' | 'Estándar'): number {
+    return this.clientes.filter(c => c.tipoCliente === categoria).length;
+  }
+
+  formatearVentas(cantidad: number): string {
+    return new Intl.NumberFormat('es-PE', {
+      style: 'currency',
+      currency: 'PEN'
+    }).format(cantidad);
+  }
+
+  formatearFecha(fecha: string): string {
+    return new Date(fecha).toLocaleDateString('es-PE');
+  }
+
+  esFechaReciente(fecha: string): boolean {
+    const fechaCliente = new Date(fecha);
+    const hoy = new Date();
+    const diferenciaDias = Math.floor((hoy.getTime() - fechaCliente.getTime()) / (1000 * 3600 * 24));
+    return diferenciaDias <= 30; // Último mes
+  }
+
+  // === MÉTODO PARA TESTING ===
+  
+  recargarDatos() {
+    this.cargarClientes();
+    this.cargarEstadisticas();
+  }
+
+  // === MÉTODO TRACKBY PARA PERFORMANCE ===
+  
+  trackByClienteId(index: number, cliente: ClienteUnificado): string {
+    return cliente.id;
   }
 }

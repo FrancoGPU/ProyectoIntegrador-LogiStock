@@ -1,0 +1,165 @@
+@startuml LogiStock_Backend_Simple
+!theme plain
+title LogiStock Solutions - Diagrama UML del Backend
+
+' Configuración de estilo simple
+skinparam backgroundColor white
+skinparam class {
+  BackgroundColor lightblue
+  BorderColor black
+  FontSize 12
+}
+skinparam interface {
+  BackgroundColor lightyellow
+  BorderColor black
+}
+skinparam package {
+  BackgroundColor lightgray
+  BorderColor black
+}
+
+' Controladores (API REST)
+package Controllers {
+  class ClientesController {
+    - clienteService: ClienteService
+    + getAllClientes()
+    + getClienteById(id)
+    + createCliente(cliente)
+    + updateCliente(id, cliente)
+    + deleteCliente(id)
+  }
+  
+  class InventarioController {
+    - productService: ProductService
+    + getAllProducts()
+    + getProductById(id)
+    + createProduct(product)
+    + updateProduct(id, product)
+    + deleteProduct(id)
+  }
+  
+  class DashboardController {
+    - clienteService: ClienteService
+    - productService: ProductService
+    + getDashboardStats()
+    + getInventoryStats()
+  }
+}
+
+' Servicios (Lógica de Negocio)
+package Services {
+  class ClienteService {
+    - clienteRepository: ClienteRepository
+    + findAll()
+    + findById(id)
+    + save(cliente)
+    + update(id, cliente)
+    + deleteById(id)
+    + searchByText(text)
+  }
+  
+  class ProductService {
+    - productRepository: ProductRepository
+    + findAll()
+    + findById(id)
+    + save(product)
+    + update(id, product)
+    + deleteById(id)
+    + getLowStockProducts()
+  }
+}
+
+' Repositorios (Acceso a Datos)
+package Repositories {
+  interface ClienteRepository {
+    + findByEmail(email)
+    + findByCategoria(categoria)
+    + findByIsActiveTrue()
+    + findByTextSearch(text)
+  }
+  
+  interface ProductRepository {
+    + findByCategoria(categoria)
+    + findByIsActiveTrue()
+    + findByStockLessThan(stock)
+  }
+  
+  interface MongoRepository {
+    + findAll()
+    + findById(id)
+    + save(entity)
+    + deleteById(id)
+  }
+}
+
+' Modelos (Entidades)
+package Models {
+  class Cliente {
+    - id: String
+    - codigo: String
+    - nombre: String
+    - email: String
+    - telefono: String
+    - direccion: String
+    - categoria: String
+    - totalCompras: BigDecimal
+    - isActive: Boolean
+  }
+  
+  class Product {
+    - id: String
+    - codigo: String
+    - nombre: String
+    - categoria: String
+    - precio: BigDecimal
+    - stock: Integer
+    - stockMinimo: Integer
+    - isActive: Boolean
+  }
+  
+  class Proveedor {
+    - id: String
+    - codigo: String
+    - nombre: String
+    - email: String
+    - tipoProveedor: String
+    - categorias: List<String>
+    - calificacion: BigDecimal
+  }
+  
+  class Ruta {
+    - id: String
+    - codigo: String
+    - nombre: String
+    - origen: String
+    - destino: String
+    - distanciaKm: BigDecimal
+    - estado: String
+    - paradas: List<Parada>
+  }
+  
+  class Parada {
+    - direccion: String
+    - cliente: String
+    - completada: Boolean
+  }
+}
+
+' Relaciones principales
+ClientesController --> ClienteService
+InventarioController --> ProductService
+DashboardController --> ClienteService
+DashboardController --> ProductService
+
+ClienteService --> ClienteRepository
+ProductService --> ProductRepository
+
+ClienteRepository --|> MongoRepository
+ProductRepository --|> MongoRepository
+
+ClienteRepository ..> Cliente : manages
+ProductRepository ..> Product : manages
+
+Ruta *-- Parada : contains
+
+@enduml
